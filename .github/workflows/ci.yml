@@ -22,7 +22,7 @@ jobs:
           - qt: "5"
             packages: qtbase5-dev qtdeclarative5-dev qt5-qmake
           - qt: "6"
-            packages: qt6-base-dev qt6-declarative-dev qmake6
+            packages: qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qmake6
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
