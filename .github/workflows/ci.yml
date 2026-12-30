@@ -12,20 +12,32 @@ permissions:
 
 jobs:
   build:
-    name: build-qt${{ matrix.qt }}
-    runs-on: ubuntu-22.04
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - qt: "5"
+          - name: jammy-qt5
+            os: ubuntu-22.04
+            qt: "5"
             packages: qtbase5-dev qtdeclarative5-dev qt5-qmake
-          - qt: "6"
+          - name: jammy-qt6
+            os: ubuntu-22.04
+            qt: "6"
             packages: qt6-base-dev qt6-declarative-dev libqt6opengl6-dev qmake6
+          - name: noble-qt5
+            os: ubuntu-24.04
+            qt: "5"
+            packages: qtbase5-dev qtdeclarative5-dev qt5-qmake
+          - name: noble-qt6
+            os: ubuntu-24.04
+            qt: "6"
+            packages: qt6-base-dev qt6-declarative-dev qmake6
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
       - name: Install build dependencies
         run: |
           sudo apt-get update
