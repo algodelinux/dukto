@@ -74,6 +74,16 @@ jobs:
       - name: Build
         shell: bash
         run: cmake --build build --config Release --parallel 2
+      - name: Diagnose test executables
+        shell: cmd
+        run: |
+          where Qt6Core.dll
+          where Qt6Network.dll
+          where Qt6Test.dll
+          build\tests\Release\dukto_network_tests.exe -v2
+          echo NETWORK_EXIT=%ERRORLEVEL%
+          build\tests\Release\dukto_lanshare_tests.exe -v2
+          echo LANSHARE_EXIT=%ERRORLEVEL%
       - name: Run tests
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure
