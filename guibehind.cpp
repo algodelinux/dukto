@@ -491,7 +491,7 @@ void GuiBehind::sendScreenStage2() {
             if (screen.save(mScreenTempPath, "JPG", 95)) {
                 // Prepare file transfer
                 QString ip;
-                qint16 port;
+                quint16 port;
                 if (!prepareStartTransfer(&ip, &port)) return;
 
                 // Start screen transfer
@@ -514,7 +514,7 @@ void GuiBehind::startTransfer(const QStringList &files)
 {
     // Prepare file transfer
     QString ip;
-    qint16 port;
+    quint16 port;
     if (!prepareStartTransfer(&ip, &port)) return;
 
     // Start files transfer
@@ -525,14 +525,14 @@ void GuiBehind::startTransfer(const QString &text)
 {
     // Prepare file transfer
     QString ip;
-    qint16 port;
+    quint16 port;
     if (!prepareStartTransfer(&ip, &port)) return;
 
     // Start files transfer
     mDuktoProtocol.sendText(ip, port, text);
 }
 
-bool GuiBehind::prepareStartTransfer(QString *ip, qint16 *port)
+bool GuiBehind::prepareStartTransfer(QString *ip, quint16 *port)
 {
     // Check if it's a remote file transfer
     if (mDestBuddy->ip() == "IP") {

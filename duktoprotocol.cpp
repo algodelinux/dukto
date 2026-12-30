@@ -51,6 +51,8 @@ DuktoProtocol::DuktoProtocol(QObject *parent)
 DuktoProtocol::~DuktoProtocol()
 {
     closeServers();
+    delete mSender;
+    delete mReceiver;
     delete mMessenger;
     delete mTcpServer;
 }
@@ -74,11 +76,14 @@ bool DuktoProtocol::setupTcpServer(quint16 port, QString &error)
         mTcpServer = new QTcpServer(this);
         mTcpServer->setProxy(QNetworkProxy::NoProxy);
     }
-    if (mLocalTcpPort != port && mTcpServer->isListening()) {
-        mLocalTcpPort = port;
+    if (mTcpServer->isListening()) {
+        if (mLocalTcpPort == port) {
+            return true;
+        }
         mTcpServer->close();
     }
-    if (mTcpServer->isListening() == false && mTcpServer->listen(QHostAddress::AnyIPv4, mLocalTcpPort) == false) {
+    mLocalTcpPort = port;
+    if (mTcpServer->listen(QHostAddress::AnyIPv4, port) == false) {
         switch (mTcpServer->serverError()) {
             case QAbstractSocket::AddressInUseError:
                 error = QStringLiteral("The TCP port %1 has been occupied by another application. Please quit that application and try again.").arg(QString::number(port));
@@ -110,60 +115,73 @@ void DuktoProtocol::greeting() {
 // Richiesta connessione TCP in ingresso
 void DuktoProtocol::newIncomingConnection()
 {
-    // Recieve connection
-    QTcpSocket* s = mTcpServer->nextPendingConnection();
-    if(s == nullptr) return;
+    while (mTcpServer->hasPendingConnections()) {
+        QTcpSocket *s = mTcpServer->nextPendingConnection();
+        if (s == nullptr) {
+            continue;
+        }
+        if (mReceiver != nullptr || mSender != nullptr || mBlocked) {
+            s->abort();
+            s->deleteLater();
+            continue;
+        }
 
-    if (mReceiver != nullptr || mSender != nullptr || mBlocked) {
-        s->abort();
-        s->deleteLater();
-        return;
+        Receiver *receiver = new Receiver(s, mDestDir, this);
+        mReceiver = receiver;
+        connect(receiver, &Receiver::progress, this, &DuktoProtocol::transferStatusUpdate);
+        connect(receiver, &Receiver::itemProgress, this, &DuktoProtocol::transferItemUpdate);
+        connect(receiver, &Receiver::dirReceived, this, &DuktoProtocol::receiveDirCompleted);
+        connect(receiver, &Receiver::fileReceived, this, &DuktoProtocol::receiveFileCompleted);
+        connect(receiver, &Receiver::textReceived, this, &DuktoProtocol::receiveTextCompleted);
+        connect(receiver, &Receiver::aborted, this, [this, receiver](const QString &error) {
+            receiver->deleteLater();
+            if (mReceiver == receiver) {
+                mReceiver = nullptr;
+                emit receiveAborted(error);
+            }
+        });
+        connect(receiver, &Receiver::completed, this, [this, receiver]() {
+            receiver->deleteLater();
+            if (mReceiver == receiver) {
+                mReceiver = nullptr;
+                emit receiveCompleted();
+            }
+        });
+
+        emit receiveStarted(s->peerAddress().toString());
+        receiver->start();
     }
-
-    mReceiver = new Receiver(s, mDestDir, this);
-    connect(mReceiver, &Receiver::progress, this, &DuktoProtocol::transferStatusUpdate);
-    connect(mReceiver, &Receiver::itemProgress, this, &DuktoProtocol::transferItemUpdate);
-    connect(mReceiver, &Receiver::dirReceived, this, &DuktoProtocol::receiveDirCompleted);
-    connect(mReceiver, &Receiver::fileReceived, this, &DuktoProtocol::receiveFileCompleted);
-    connect(mReceiver, &Receiver::textReceived, this, &DuktoProtocol::receiveTextCompleted);
-    connect(mReceiver, &Receiver::aborted, this, [this](const QString &error) {
-        mReceiver->deleteLater();
-        mReceiver = nullptr;
-        emit receiveAborted(error);
-    });
-    connect(mReceiver, &Receiver::completed, this, [this]() {
-        mReceiver->deleteLater();
-        mReceiver = nullptr;
-        emit receiveCompleted();
-    });
-
-    // Update GUI
-    emit receiveStarted(s->peerAddress().toString());
 }
 
-void DuktoProtocol::createSender(const QString &ipDest, qint16 port) {
-    mSender = new Sender(ipDest, port);
-    connect(mSender, &Sender::progress, this, &DuktoProtocol::transferStatusUpdate);
-    connect(mSender, &Sender::itemProgress, this, &DuktoProtocol::transferItemUpdate);
-    connect(mSender, &Sender::completed, this, [this]() {
-        mSender->deleteLater();
-        mSender = nullptr;
-        emit sendFileComplete();
+void DuktoProtocol::createSender(const QString &ipDest, quint16 port) {
+    Sender *sender = new Sender(ipDest, port, this);
+    mSender = sender;
+    connect(sender, &Sender::progress, this, &DuktoProtocol::transferStatusUpdate);
+    connect(sender, &Sender::itemProgress, this, &DuktoProtocol::transferItemUpdate);
+    connect(sender, &Sender::completed, this, [this, sender]() {
+        sender->deleteLater();
+        if (mSender == sender) {
+            mSender = nullptr;
+            emit sendFileComplete();
+        }
     });
-    connect(mSender, &Sender::aborted, this, [this](const QString &error) {
-        mSender->deleteLater();
-        mSender = nullptr;
-        emit sendFileError(error);
+    connect(sender, &Sender::aborted, this, [this, sender](const QString &error) {
+        sender->deleteLater();
+        if (mSender == sender) {
+            mSender = nullptr;
+            emit sendFileError(error);
+        }
     });
 }
 
-void DuktoProtocol::sendFile(const QString &ipDest, qint16 port, const QStringList &files)
+void DuktoProtocol::sendFile(const QString &ipDest, quint16 port, const QStringList &files)
 {
     // Check for default port
     if (port == 0) port = DEFAULT_TCP_PORT;
 
     // Verifica altre attività in corso
     if (mReceiver != nullptr || mSender != nullptr) {
+        emit sendFileError(QStringLiteral("Another transfer is already in progress"));
         return;
     }
 
@@ -171,25 +189,31 @@ void DuktoProtocol::sendFile(const QString &ipDest, qint16 port, const QStringLi
     mSender->sendFiles(files);
 }
 
-void DuktoProtocol::sendText(const QString &ipDest, qint16 port, const QString &text)
+void DuktoProtocol::sendText(const QString &ipDest, quint16 port, const QString &text)
 {
     // Check for default port
     if (port == 0) port = DEFAULT_TCP_PORT;
 
     // Verifica altre attività in corso
-    if (mReceiver != nullptr || mSender != nullptr) return;
+    if (mReceiver != nullptr || mSender != nullptr) {
+        emit sendFileError(QStringLiteral("Another transfer is already in progress"));
+        return;
+    }
 
     createSender(ipDest, port);
     mSender->sendText(text);
 }
 
-void DuktoProtocol::sendScreen(const QString &ipDest, qint16 port, const QString &path)
+void DuktoProtocol::sendScreen(const QString &ipDest, quint16 port, const QString &path)
 {
     // Check for default port
     if (port == 0) port = DEFAULT_TCP_PORT;
 
     // Verifica altre attività in corso
-    if (mReceiver != nullptr || mSender != nullptr) return;
+    if (mReceiver != nullptr || mSender != nullptr) {
+        emit sendFileError(QStringLiteral("Another transfer is already in progress"));
+        return;
+    }
 
     createSender(ipDest, port);
     mSender->sendFile(path, "Screenshot.jpg");
@@ -200,13 +224,17 @@ void DuktoProtocol::abortCurrentTransfer()
 {
     // Abort current connection
     if (mSender != nullptr) {
-        mSender->abort();
-        emit sendFileAborted();
+        Sender *sender = mSender;
         mSender = nullptr;
+        sender->abort();
+        sender->deleteLater();
+        emit sendFileAborted();
     } else if (mReceiver != nullptr) {
-        mReceiver->abort();
-        emit receiveAborted(QString());
+        Receiver *receiver = mReceiver;
         mReceiver = nullptr;
+        receiver->abort();
+        receiver->deleteLater();
+        emit receiveAborted(QString());
     }
 }
 

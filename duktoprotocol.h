@@ -45,9 +45,9 @@ public:
     bool setupTcpServer(quint16 port, QString &error);
     void closeServers();
     void greeting();
-    void sendFile(const QString &ipDest, qint16 port, const QStringList &files);
-    void sendText(const QString &ipDest, qint16 port, const QString &text);
-    void sendScreen(const QString &ipDest, qint16 port, const QString &path);
+    void sendFile(const QString &ipDest, quint16 port, const QStringList &files);
+    void sendText(const QString &ipDest, quint16 port, const QString &text);
+    void sendScreen(const QString &ipDest, quint16 port, const QString &path);
     void abortCurrentTransfer();
     void updateBuddy();
     void setDestDir(const QString &dir);
@@ -72,14 +72,13 @@ Q_SIGNALS:
      void transferItemUpdate(qint64 total, qint64 current, QString name);
 
 private:
-    void createSender(const QString &ipDest, qint16 port);
+    void createSender(const QString &ipDest, quint16 port);
 
     Messenger *mMessenger = nullptr;
     Receiver *mReceiver = nullptr;
     Sender *mSender = nullptr;
     QTcpServer *mTcpServer = nullptr;           // Socket TCP attesa dati
-    QTcpSocket *mCurrentSocket = nullptr;       // Socket TCP dell'attuale trasferimento file
-    qint16 mLocalTcpPort;
+    quint16 mLocalTcpPort;
 
     QString mDestDir;
 

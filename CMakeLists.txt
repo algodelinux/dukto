@@ -7,6 +7,7 @@ project(dukto)
 OPTION(USE_UPDATER "Check application updates" OFF)
 OPTION(USE_SINGLE_APP "Allow only one instance" OFF)
 OPTION(USE_NOTIFY_LIBNOTIFY "Use libnotify for notifications (Linux only)" OFF)
+OPTION(BUILD_TESTING "Build the test suite" OFF)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -384,4 +385,9 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
             DESTINATION share/pixmaps/)
     install(FILES dukto.desktop
             DESTINATION share/applications/)
+endif()
+
+if(BUILD_TESTING AND NOT ANDROID)
+    enable_testing()
+    add_subdirectory(tests)
 endif()

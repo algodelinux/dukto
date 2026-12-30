@@ -33,6 +33,8 @@ class FileData
 {
 public:
     ~FileData();
+    FileData(const FileData &another);
+    FileData &operator=(const FileData &another);
 
     static QList<FileData> generateList(const QStringList &paths, qint64 &totalSize, QString &error);
     qint64 getSize() const;

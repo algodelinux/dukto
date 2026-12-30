@@ -61,7 +61,7 @@ void BuddyListItemModel::addIpElement()
              QUrl(""));
 }
 
-void BuddyListItemModel::addBuddy(const QString &ip, qint16 port, const QString &username, const QString &system, const QString &platform, const QUrl &avatarPath)
+void BuddyListItemModel::addBuddy(const QString &ip, quint16 port, const QString &username, const QString &system, const QString &platform, const QUrl &avatarPath)
 {
     QStandardItem* it = nullptr;
     bool add = true;

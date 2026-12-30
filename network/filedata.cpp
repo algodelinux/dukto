@@ -32,6 +32,23 @@ FileData::FileData(qint64 size, const QString &relPath, const QString &fullPath)
  : size(size), name(relPath), path(fullPath) {
 }
 
+FileData::FileData(const FileData &another)
+    : size(another.size), name(another.name), path(another.path) {
+}
+
+FileData &FileData::operator=(const FileData &another) {
+    if (this != &another) {
+        close();
+        size = another.size;
+        name = another.name;
+        path = another.path;
+#ifdef Q_OS_ANDROID
+        readBytes = 0;
+#endif
+    }
+    return *this;
+}
+
 FileData::~FileData() {
     delete reader;
 }
@@ -174,13 +191,17 @@ bool FileData::processDir(const QString &relPath, const QString &fullPath, QList
     }
     if (info.isDir()) {
         list.append(FileData(-1, relPath, fullPath));
-        const QStringList entries = QDir(fullPath).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        const QStringList entries = QDir(fullPath).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const QString &entry : entries) {
             if (processDir(relPath + "/" + entry, fullPath + "/" + entry, list, totalSize, error) == false) {
                 return false;
             }
         }
     } else {
+        if (info.isFile() == false) {
+            error = QStringLiteral("Can not read %1").arg(fullPath);
+            return false;
+        }
         list.append(FileData(info.size(), relPath, fullPath));
         totalSize += info.size();
     }

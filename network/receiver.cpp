@@ -18,19 +18,44 @@
 
 #include "receiver.h"
 #include <QHostAddress>
+#include <QDir>
 #include <algorithm>
 
 #ifdef Q_OS_ANDROID
 #include "androidutils.h"
 #else
-#include <QDir>
 #include <QFile>
 #endif
+
+namespace {
+const int MaxElementNameSize = 64 * 1024;
+
+bool isSafeElementName(const QString &name)
+{
+    if (name.isEmpty() || name.contains(QChar(0))) {
+        return false;
+    }
+    QString normalized = name;
+    normalized.replace(QChar('\\'), QChar('/'));
+    if (normalized.startsWith(QChar('/')) || QDir::isAbsolutePath(normalized)) {
+        return false;
+    }
+    const QStringList components = normalized.split(QChar('/'));
+    for (const QString &component : components) {
+        if (component.isEmpty() || component == QStringLiteral(".")
+                || component == QStringLiteral("..") || component.contains(QChar(':'))) {
+            return false;
+        }
+    }
+    return true;
+}
+}
 
 QString Receiver::textElementName = QStringLiteral("___DUKTO___TEXT___");
 
 Receiver::Receiver(QTcpSocket *socket, const QString &destDir, QObject *parent) : QObject(parent), socket(socket), destDir(destDir) {
     connect(socket, &QTcpSocket::readyRead, this, &Receiver::processData);
+    connect(socket, &QTcpSocket::disconnected, this, &Receiver::connectionClosed);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     connect(socket, &QTcpSocket::errorOccurred, this, &Receiver::connectionError);
 #else
@@ -40,8 +65,10 @@ Receiver::Receiver(QTcpSocket *socket, const QString &destDir, QObject *parent) 
 #ifdef Q_OS_ANDROID
     screenOn = new AndroidScreenOn();
 #endif
+}
 
-    if (socket->bytesAvailable()) {
+void Receiver::start() {
+    if (socket != nullptr && socket->bytesAvailable()) {
         processData();
     }
 }
@@ -52,7 +79,7 @@ Receiver::~Receiver() {
         socket->disconnect(this);
         socket->deleteLater();
     }
-    delete currentFile;
+    discardCurrentFile();
 #ifdef Q_OS_ANDROID
     delete screenOn;
 #endif
@@ -60,6 +87,7 @@ Receiver::~Receiver() {
 
 
 void Receiver::abort() {
+    discardCurrentFile();
     if (socket != nullptr) {
         socket->disconnect(this);
         socket->abort();
@@ -123,7 +151,7 @@ void Receiver::processData() {
                     if (c == '\0') {
                         currentElementName = QString::fromUtf8(readBuffer);
                         readBuffer.clear();
-                        if (currentElementName.isEmpty()) {
+                        if (isSafeElementName(currentElementName) == false) {
                             // invalid data;
                             terminateSession(QStringLiteral("received invalid data from %1").arg(socket->peerAddress().toString()));
                             return;
@@ -131,6 +159,10 @@ void Receiver::processData() {
                         recvStatus = PHASE_ELEMENT_SIZE;
                         break;
                     } else {
+                        if (readBuffer.size() >= MaxElementNameSize) {
+                            terminateSession(QStringLiteral("received an excessively long file name from %1").arg(socket->peerAddress().toString()));
+                            return;
+                        }
                         readBuffer.append(c);
                     }
                 }
@@ -143,7 +175,8 @@ void Receiver::processData() {
                     return;
                 }
                 socket->read(reinterpret_cast<char*>(&currentElementBytes), sizeof(qint64));
-                if (currentElementBytes < -1) {
+                if (currentElementBytes < -1
+                        || (currentElementName == textElementName && currentElementBytes < 0)) {
                     // invalid data;
                     terminateSession(QStringLiteral("received invalid data from %1").arg(socket->peerAddress().toString()));
                     return;
@@ -237,14 +270,36 @@ void Receiver::processData() {
 }
 
 void Receiver::endSession() {
+    if (sessionBytesReceived != sessionBytes) {
+        terminateSession(QStringLiteral("received an incomplete session from %1").arg(socket->peerAddress().toString()));
+        return;
+    }
     emit completed();
     terminateConnection();
 }
 
 
 void Receiver::terminateSession(const QString &error) {
+    discardCurrentFile();
     emit aborted(error);
     terminateConnection();
+}
+
+void Receiver::discardCurrentFile() {
+    if (currentFile == nullptr) {
+        return;
+    }
+#ifdef Q_OS_ANDROID
+    const QJniObject fileUri = AndroidStorage::parseUri(currentFile->getUri());
+    currentFile->close();
+    AndroidStorage::removeFile(fileUri);
+#else
+    const QString filePath = currentFile->fileName();
+    currentFile->close();
+    QFile::remove(filePath);
+#endif
+    delete currentFile;
+    currentFile = nullptr;
 }
 
 void Receiver::terminateConnection() {
@@ -257,6 +312,10 @@ void Receiver::terminateConnection() {
 }
 
 bool Receiver::prepareFilesystem() {
+    if (isSafeElementName(currentElementName) == false) {
+        terminateSession(QStringLiteral("received an invalid file path"));
+        return false;
+    }
 #ifdef Q_OS_ANDROID
     QJniObject destDirUri = AndroidStorage::parseUri(destDir);
     if (AndroidStorage::isDir(destDirUri) == false) {
@@ -360,6 +419,7 @@ bool Receiver::prepareFilesystem() {
         filePath = QDir(destDir).filePath(filePath);
         currentFile = new QFile(filePath);
         if (currentFile->open(QFile::WriteOnly) == false) {
+            currentFile->remove();
             delete currentFile;
             currentFile = nullptr;
             terminateSession(QStringLiteral("Can not write to %1").arg(filePath));
@@ -418,7 +478,12 @@ QString Receiver::getNewFileName(const QString &parentDir, const QString &origin
 void Receiver::connectionError(QAbstractSocket::SocketError error) {
     Q_UNUSED(error)
     if (socket != nullptr) {
-        emit aborted(socket->errorString());
-        terminateConnection();
+        terminateSession(socket->errorString());
+    }
+}
+
+void Receiver::connectionClosed() {
+    if (socket != nullptr) {
+        terminateSession(QStringLiteral("The sender closed the connection before completing the transfer"));
     }
 }

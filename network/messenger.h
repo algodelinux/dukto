@@ -67,10 +67,6 @@ private:
 
     QHash<QHostAddress, Peer> peers;
     QHash<QHostAddress, int> localAddrs;
-    QHash<QHostAddress, QNetworkInterface> localIfaces;
-
-    // on Android, an interface created by some VPN apps may cause broadcast storm
-    QList<QHostAddress> badAddrs;
 
     bool blocked = false;
 

@@ -274,7 +274,7 @@ private:
     QMargins mScreenPadding;
 
     bool testFolder(const QString &dir);
-    bool prepareStartTransfer(QString *ip, qint16 *port);
+    bool prepareStartTransfer(QString *ip, quint16 *port);
     void startTransfer(const QStringList &files);
     void startTransfer(const QString &text);
     void setThemeMode(bool darkMode);
