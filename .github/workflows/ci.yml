@@ -65,6 +65,7 @@ jobs:
           target: desktop
           arch: win64_msvc2022_64
           cache: 'true'
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
       - name: Configure
         shell: bash
         env:
@@ -79,7 +80,7 @@ jobs:
 
   macos:
     name: macos-qt6
-    runs-on: macos-15
+    runs-on: macos-15-arm64
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -93,6 +94,7 @@ jobs:
           target: desktop
           arch: clang_64
           cache: 'true'
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
       - name: Configure
         env:
           CMAKE_PREFIX_PATH: ${{ steps.qt.outputs.qt-root-dir }}
@@ -127,6 +129,7 @@ jobs:
           target: android
           arch: android_arm64_v8a
           cache: 'true'
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
       - name: Configure
         env:
           ANDROID_NDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370
