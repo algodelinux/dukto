@@ -205,6 +205,7 @@ public:
     Q_INVOKABLE void openFile(const QString &path);
     Q_INVOKABLE void changeDestinationFolder();
     Q_INVOKABLE void showSendPage(const QString &ip);
+    Q_INVOKABLE void showSendPage(const QString &ip, int protocol);
     Q_INVOKABLE void sendSomeFiles();
     Q_INVOKABLE void sendFolder();
     Q_INVOKABLE void sendClipboardText();
@@ -274,7 +275,7 @@ private:
     QMargins mScreenPadding;
 
     bool testFolder(const QString &dir);
-    bool prepareStartTransfer(QString *ip, qint16 *port);
+    bool prepareStartTransfer(QString *ip, quint16 *port);
     void startTransfer(const QStringList &files);
     void startTransfer(const QString &text);
     void setThemeMode(bool darkMode);

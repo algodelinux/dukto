@@ -105,15 +105,11 @@ void Messenger::processDatagram() {
         quint16 senderPort;
         socket->readDatagram(datagram.data(), size, &sender, &senderPort);
 
-        if (badAddrs.contains(sender)) {
-            continue;
-        }
         if (localAddrs.contains(sender)) {
             // sent by self, ignore
             int count = localAddrs.value(sender) + 1;
-            if (count > 5) {
+            if (count == 6) {
                 qDebug() << "detected broadcast storm from" << sender.toString();
-                badAddrs.append(sender);
             }
             localAddrs.insert(sender, count);
             continue;
@@ -149,6 +145,7 @@ void Messenger::processMessage(const BuddyMessage &message, const QHostAddress &
         case BuddyMessage::MSG_HELLO_PORT_BROADCAST:
         case BuddyMessage::MSG_HELLO_PORT_UNICAST: {
             Peer peer = Peer(sender, message.getSignature(), message.getPort());
+            peers[sender] = peer;
             if (message.getType() == BuddyMessage::MSG_HELLO_PORT_BROADCAST) {
                 sayHello(sender, message.getPort());
             }
@@ -213,10 +210,6 @@ void Messenger::broadcastMessage(const BuddyMessage &message) {
         for (const QNetworkAddressEntry &addr: addrs) {
             QHostAddress ipAddr = addr.ip();
             if (ipAddr.protocol() == QAbstractSocket::IPv4Protocol && !ipAddr.isLoopback()) {
-                if (badAddrs.contains(ipAddr)) {
-                    qDebug() << "skip bad addr" << ipAddr.toString() << " of " << iface.name();
-                    continue;
-                }
                 localAddrs.insert(ipAddr, 0);
                 for (quint16 port: ports) {
                     sendPacket(packet, addr.broadcast(), port);

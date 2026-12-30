@@ -7,6 +7,7 @@ project(dukto)
 OPTION(USE_UPDATER "Check application updates" OFF)
 OPTION(USE_SINGLE_APP "Allow only one instance" OFF)
 OPTION(USE_NOTIFY_LIBNOTIFY "Use libnotify for notifications (Linux only)" OFF)
+OPTION(BUILD_TESTING "Build the test suite" OFF)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -104,6 +105,10 @@ set(DUKTO_HDR
     miniwebserver.h
     network/buddymessage.h
     network/filedata.h
+    network/lansharepacket.h
+    network/lanshareprotocol.h
+    network/lansharereceiver.h
+    network/lansharesender.h
     network/messenger.h
     network/receiver.h
     network/sender.h
@@ -127,6 +132,10 @@ set(DUKTO_SRC
     miniwebserver.cpp
     network/buddymessage.cpp
     network/filedata.cpp
+    network/lansharepacket.cpp
+    network/lanshareprotocol.cpp
+    network/lansharereceiver.cpp
+    network/lansharesender.cpp
     network/messenger.cpp
     network/receiver.cpp
     network/sender.cpp
@@ -384,4 +393,9 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
             DESTINATION share/pixmaps/)
     install(FILES dukto.desktop
             DESTINATION share/applications/)
+endif()
+
+if(BUILD_TESTING AND NOT ANDROID)
+    enable_testing()
+    add_subdirectory(tests)
 endif()

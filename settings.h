@@ -44,6 +44,7 @@ public:
     bool showTermsOnStart();
     QString buddyName();
     void saveBuddyName(const QString &name);
+    QString lanShareDeviceId();
     bool notificationEnabled();
     void saveNotificationEnabled(bool enabled);
     bool closeToTrayEnabled();

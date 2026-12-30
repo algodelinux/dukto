@@ -24,11 +24,18 @@
 class Peer
 {
 public:
+    enum Protocol {
+        Dukto = 0,
+        LanShare = 1
+    };
+
     Peer() = default;
-    Peer(const QHostAddress &a, const QString &n, const quint16 &p) : address(a), name(n), port(p) { }
+    Peer(const QHostAddress &a, const QString &n, const quint16 &p, Protocol protocol = Dukto)
+        : address(a), name(n), port(p), protocol(protocol) { }
     QHostAddress address;
     QString name;
-    quint16 port;
+    quint16 port = 0;
+    Protocol protocol = Dukto;
 };
 
 // for used in queued signal

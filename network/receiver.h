@@ -36,6 +36,7 @@ public:
     explicit Receiver(QTcpSocket *socket, const QString &destDir, QObject *parent = nullptr);
     ~Receiver();
 
+    void start();
     void abort();
 
 Q_SIGNALS:
@@ -51,11 +52,13 @@ Q_SIGNALS:
 private Q_SLOTS:
     void processData();
     void connectionError(QAbstractSocket::SocketError error);
+    void connectionClosed();
 
 private:
     void endSession();
     void terminateSession(const QString &error);
     void terminateConnection();
+    void discardCurrentFile();
     bool prepareFilesystem();
     QString getNewPath(const QString &originaPath);
     QString getNewFileName(const QString &parentDir, const QString &originalName);

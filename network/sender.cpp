@@ -42,10 +42,18 @@ void Sender::sendFiles(const QStringList &paths) {
     if (socket == nullptr) {
         return;
     }
+    if (paths.isEmpty()) {
+        reportError(QStringLiteral("No files selected"));
+        return;
+    }
     QString error;
     filesToSend = FileData::generateList(paths, totalBytes, error);
     if (error.isEmpty() == false) {
         reportError(error);
+        return;
+    }
+    if (filesToSend.isEmpty()) {
+        reportError(QStringLiteral("No files to send"));
         return;
     }
     emit started(totalBytes);
@@ -212,7 +220,9 @@ void Sender::sendData() {
 
 void Sender::connectionError(QAbstractSocket::SocketError error) {
     Q_UNUSED(error)
-    reportError(socket->errorString());
+    if (socket != nullptr) {
+        reportError(socket->errorString());
+    }
 }
 
 

@@ -27,7 +27,8 @@ class DestinationBuddy : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString ip READ ip NOTIFY ipChanged)
-    Q_PROPERTY(qint16 port READ port NOTIFY portChanged)
+    Q_PROPERTY(quint16 port READ port NOTIFY portChanged)
+    Q_PROPERTY(int protocol READ protocol NOTIFY protocolChanged)
     Q_PROPERTY(QString username READ username NOTIFY usernameChanged)
     Q_PROPERTY(QString system READ system NOTIFY systemChanged)
     Q_PROPERTY(QString platform READ platform NOTIFY platformChanged)
@@ -39,7 +40,8 @@ class DestinationBuddy : public QObject
 public:
     explicit DestinationBuddy(QObject *parent = nullptr);
     inline QString ip() { return mIp; }
-    inline qint16 port() { return mPort; }
+    inline quint16 port() { return mPort; }
+    inline int protocol() { return mProtocol; }
     inline QString username() { return mUsername; }
     inline QString system() { return mSystem; }
     inline QString platform() { return mPlatform; }
@@ -53,6 +55,7 @@ public:
 Q_SIGNALS:
     void ipChanged();
     void portChanged();
+    void protocolChanged();
     void usernameChanged();
     void systemChanged();
     void platformChanged();
@@ -63,7 +66,8 @@ Q_SIGNALS:
 
 private:
     QString mIp;
-    qint16 mPort = 0;
+    quint16 mPort = 0;
+    int mProtocol = 0;
     QString mUsername;
     QString mSystem;
     QString mPlatform;

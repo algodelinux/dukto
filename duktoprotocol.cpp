@@ -27,10 +27,14 @@
 #include <QDir>
 #include <QNetworkInterface>
 #include <QNetworkProxy>
+#include <QDebug>
 
 #include "network/messenger.h"
 #include "network/receiver.h"
 #include "network/sender.h"
+#include "network/lanshareprotocol.h"
+#include "platform.h"
+#include "settings.h"
 
 #define DEFAULT_UDP_PORT 4644
 #define DEFAULT_TCP_PORT 4644
@@ -46,11 +50,28 @@ enum MSG_TYPE {
 DuktoProtocol::DuktoProtocol(QObject *parent)
     : QObject(parent), mLocalTcpPort(DEFAULT_TCP_PORT)
 {
+    mLanShareProtocol = new LanShareProtocol(gSettings->lanShareDeviceId(), Platform::getUsername(),
+                                             Platform::getPlatformName(), LanShareProtocol::DefaultBroadcastPort,
+                                             LanShareProtocol::DefaultTransferPort, this);
+    connect(mLanShareProtocol, &LanShareProtocol::peerListAdded, this, &DuktoProtocol::peerListAdded);
+    connect(mLanShareProtocol, &LanShareProtocol::peerListRemoved, this, &DuktoProtocol::peerListRemoved);
+    connect(mLanShareProtocol, &LanShareProtocol::sendFileComplete, this, &DuktoProtocol::sendFileComplete);
+    connect(mLanShareProtocol, &LanShareProtocol::sendFileError, this, &DuktoProtocol::sendFileError);
+    connect(mLanShareProtocol, &LanShareProtocol::sendFileAborted, this, &DuktoProtocol::sendFileAborted);
+    connect(mLanShareProtocol, &LanShareProtocol::receiveStarted, this, &DuktoProtocol::receiveStarted);
+    connect(mLanShareProtocol, &LanShareProtocol::receiveCompleted, this, &DuktoProtocol::receiveCompleted);
+    connect(mLanShareProtocol, &LanShareProtocol::receiveAborted, this, &DuktoProtocol::receiveAborted);
+    connect(mLanShareProtocol, &LanShareProtocol::receiveFileCompleted, this, &DuktoProtocol::receiveFileCompleted);
+    connect(mLanShareProtocol, &LanShareProtocol::transferStatusUpdate, this, &DuktoProtocol::transferStatusUpdate);
+    connect(mLanShareProtocol, &LanShareProtocol::transferItemUpdate, this, &DuktoProtocol::transferItemUpdate);
 }
 
 DuktoProtocol::~DuktoProtocol()
 {
     closeServers();
+    delete mLanShareProtocol;
+    delete mSender;
+    delete mReceiver;
     delete mMessenger;
     delete mTcpServer;
 }
@@ -65,6 +86,10 @@ bool DuktoProtocol::setupUdpServer(quint16 port, QString &error)
     if (mMessenger->start(port, error) == false) {
         return false;
     }
+    QString lanShareError;
+    if (mLanShareProtocol->setup(lanShareError) == false) {
+        qWarning() << lanShareError;
+    }
     return true;
 }
 
@@ -74,11 +99,14 @@ bool DuktoProtocol::setupTcpServer(quint16 port, QString &error)
         mTcpServer = new QTcpServer(this);
         mTcpServer->setProxy(QNetworkProxy::NoProxy);
     }
-    if (mLocalTcpPort != port && mTcpServer->isListening()) {
-        mLocalTcpPort = port;
+    if (mTcpServer->isListening()) {
+        if (mLocalTcpPort == port) {
+            return true;
+        }
         mTcpServer->close();
     }
-    if (mTcpServer->isListening() == false && mTcpServer->listen(QHostAddress::AnyIPv4, mLocalTcpPort) == false) {
+    mLocalTcpPort = port;
+    if (mTcpServer->listen(QHostAddress::AnyIPv4, port) == false) {
         switch (mTcpServer->serverError()) {
             case QAbstractSocket::AddressInUseError:
                 error = QStringLiteral("The TCP port %1 has been occupied by another application. Please quit that application and try again.").arg(QString::number(port));
@@ -99,71 +127,94 @@ void DuktoProtocol::closeServers() {
     if (mTcpServer != nullptr) {
         mTcpServer->close();
     }
+    if (mLanShareProtocol != nullptr) {
+        mLanShareProtocol->close();
+    }
 }
 
 void DuktoProtocol::greeting() {
     if (mMessenger != nullptr) {
         mMessenger->sayHello();
     }
+    if (mLanShareProtocol != nullptr) {
+        mLanShareProtocol->greeting();
+    }
 }
 
 // Richiesta connessione TCP in ingresso
 void DuktoProtocol::newIncomingConnection()
 {
-    // Recieve connection
-    QTcpSocket* s = mTcpServer->nextPendingConnection();
-    if(s == nullptr) return;
+    while (mTcpServer->hasPendingConnections()) {
+        QTcpSocket *s = mTcpServer->nextPendingConnection();
+        if (s == nullptr) {
+            continue;
+        }
+        if (mReceiver != nullptr || mSender != nullptr || mBlocked || mLanShareProtocol->isTransferActive()) {
+            s->abort();
+            s->deleteLater();
+            continue;
+        }
 
-    if (mReceiver != nullptr || mSender != nullptr || mBlocked) {
-        s->abort();
-        s->deleteLater();
+        Receiver *receiver = new Receiver(s, mDestDir, this);
+        mReceiver = receiver;
+        connect(receiver, &Receiver::progress, this, &DuktoProtocol::transferStatusUpdate);
+        connect(receiver, &Receiver::itemProgress, this, &DuktoProtocol::transferItemUpdate);
+        connect(receiver, &Receiver::dirReceived, this, &DuktoProtocol::receiveDirCompleted);
+        connect(receiver, &Receiver::fileReceived, this, &DuktoProtocol::receiveFileCompleted);
+        connect(receiver, &Receiver::textReceived, this, &DuktoProtocol::receiveTextCompleted);
+        connect(receiver, &Receiver::aborted, this, [this, receiver](const QString &error) {
+            receiver->deleteLater();
+            if (mReceiver == receiver) {
+                mReceiver = nullptr;
+                emit receiveAborted(error);
+            }
+        });
+        connect(receiver, &Receiver::completed, this, [this, receiver]() {
+            receiver->deleteLater();
+            if (mReceiver == receiver) {
+                mReceiver = nullptr;
+                emit receiveCompleted();
+            }
+        });
+
+        emit receiveStarted(s->peerAddress().toString());
+        receiver->start();
+    }
+}
+
+void DuktoProtocol::createSender(const QString &ipDest, quint16 port) {
+    Sender *sender = new Sender(ipDest, port, this);
+    mSender = sender;
+    connect(sender, &Sender::progress, this, &DuktoProtocol::transferStatusUpdate);
+    connect(sender, &Sender::itemProgress, this, &DuktoProtocol::transferItemUpdate);
+    connect(sender, &Sender::completed, this, [this, sender]() {
+        sender->deleteLater();
+        if (mSender == sender) {
+            mSender = nullptr;
+            emit sendFileComplete();
+        }
+    });
+    connect(sender, &Sender::aborted, this, [this, sender](const QString &error) {
+        sender->deleteLater();
+        if (mSender == sender) {
+            mSender = nullptr;
+            emit sendFileError(error);
+        }
+    });
+}
+
+void DuktoProtocol::sendFile(const QString &ipDest, quint16 port, const QStringList &files,
+                             Peer::Protocol protocol)
+{
+    if (port == 0) {
+        port = protocol == Peer::LanShare ? LanShareProtocol::DefaultTransferPort : DEFAULT_TCP_PORT;
+    }
+    if (mReceiver != nullptr || mSender != nullptr || mLanShareProtocol->isTransferActive()) {
+        emit sendFileError(QStringLiteral("Another transfer is already in progress"));
         return;
     }
-
-    mReceiver = new Receiver(s, mDestDir, this);
-    connect(mReceiver, &Receiver::progress, this, &DuktoProtocol::transferStatusUpdate);
-    connect(mReceiver, &Receiver::itemProgress, this, &DuktoProtocol::transferItemUpdate);
-    connect(mReceiver, &Receiver::dirReceived, this, &DuktoProtocol::receiveDirCompleted);
-    connect(mReceiver, &Receiver::fileReceived, this, &DuktoProtocol::receiveFileCompleted);
-    connect(mReceiver, &Receiver::textReceived, this, &DuktoProtocol::receiveTextCompleted);
-    connect(mReceiver, &Receiver::aborted, this, [this](const QString &error) {
-        mReceiver->deleteLater();
-        mReceiver = nullptr;
-        emit receiveAborted(error);
-    });
-    connect(mReceiver, &Receiver::completed, this, [this]() {
-        mReceiver->deleteLater();
-        mReceiver = nullptr;
-        emit receiveCompleted();
-    });
-
-    // Update GUI
-    emit receiveStarted(s->peerAddress().toString());
-}
-
-void DuktoProtocol::createSender(const QString &ipDest, qint16 port) {
-    mSender = new Sender(ipDest, port);
-    connect(mSender, &Sender::progress, this, &DuktoProtocol::transferStatusUpdate);
-    connect(mSender, &Sender::itemProgress, this, &DuktoProtocol::transferItemUpdate);
-    connect(mSender, &Sender::completed, this, [this]() {
-        mSender->deleteLater();
-        mSender = nullptr;
-        emit sendFileComplete();
-    });
-    connect(mSender, &Sender::aborted, this, [this](const QString &error) {
-        mSender->deleteLater();
-        mSender = nullptr;
-        emit sendFileError(error);
-    });
-}
-
-void DuktoProtocol::sendFile(const QString &ipDest, qint16 port, const QStringList &files)
-{
-    // Check for default port
-    if (port == 0) port = DEFAULT_TCP_PORT;
-
-    // Verifica altre attività in corso
-    if (mReceiver != nullptr || mSender != nullptr) {
+    if (protocol == Peer::LanShare) {
+        mLanShareProtocol->sendFiles(ipDest, port, files);
         return;
     }
 
@@ -171,25 +222,38 @@ void DuktoProtocol::sendFile(const QString &ipDest, qint16 port, const QStringLi
     mSender->sendFiles(files);
 }
 
-void DuktoProtocol::sendText(const QString &ipDest, qint16 port, const QString &text)
+void DuktoProtocol::sendText(const QString &ipDest, quint16 port, const QString &text,
+                             Peer::Protocol protocol)
 {
-    // Check for default port
+    if (protocol == Peer::LanShare) {
+        emit sendFileError(QStringLiteral("Text messages are not supported by LAN Share"));
+        return;
+    }
     if (port == 0) port = DEFAULT_TCP_PORT;
 
-    // Verifica altre attività in corso
-    if (mReceiver != nullptr || mSender != nullptr) return;
+    if (mReceiver != nullptr || mSender != nullptr || mLanShareProtocol->isTransferActive()) {
+        emit sendFileError(QStringLiteral("Another transfer is already in progress"));
+        return;
+    }
 
     createSender(ipDest, port);
     mSender->sendText(text);
 }
 
-void DuktoProtocol::sendScreen(const QString &ipDest, qint16 port, const QString &path)
+void DuktoProtocol::sendScreen(const QString &ipDest, quint16 port, const QString &path,
+                               Peer::Protocol protocol)
 {
-    // Check for default port
-    if (port == 0) port = DEFAULT_TCP_PORT;
-
-    // Verifica altre attività in corso
-    if (mReceiver != nullptr || mSender != nullptr) return;
+    if (port == 0) {
+        port = protocol == Peer::LanShare ? LanShareProtocol::DefaultTransferPort : DEFAULT_TCP_PORT;
+    }
+    if (mReceiver != nullptr || mSender != nullptr || mLanShareProtocol->isTransferActive()) {
+        emit sendFileError(QStringLiteral("Another transfer is already in progress"));
+        return;
+    }
+    if (protocol == Peer::LanShare) {
+        mLanShareProtocol->sendFile(ipDest, port, path, QStringLiteral("Screenshot.jpg"));
+        return;
+    }
 
     createSender(ipDest, port);
     mSender->sendFile(path, "Screenshot.jpg");
@@ -200,13 +264,19 @@ void DuktoProtocol::abortCurrentTransfer()
 {
     // Abort current connection
     if (mSender != nullptr) {
-        mSender->abort();
-        emit sendFileAborted();
+        Sender *sender = mSender;
         mSender = nullptr;
+        sender->abort();
+        sender->deleteLater();
+        emit sendFileAborted();
     } else if (mReceiver != nullptr) {
-        mReceiver->abort();
-        emit receiveAborted(QString());
+        Receiver *receiver = mReceiver;
         mReceiver = nullptr;
+        receiver->abort();
+        receiver->deleteLater();
+        emit receiveAborted(QString());
+    } else if (mLanShareProtocol->isTransferActive()) {
+        mLanShareProtocol->abortCurrentTransfer();
     }
 }
 
@@ -217,6 +287,8 @@ void DuktoProtocol::updateBuddy()
         mMessenger->sayGoodbye();
         mMessenger->sayHello();
     }
+    mLanShareProtocol->setDeviceName(Platform::getUsername());
+    mLanShareProtocol->greeting();
 }
 
 void DuktoProtocol::setDestDir(const QString &dir) {
@@ -228,6 +300,7 @@ void DuktoProtocol::setDestDir(const QString &dir) {
         mDestDir.append(QChar('/'));
     }
 #endif
+    mLanShareProtocol->setDestDir(dir);
 }
 
 void DuktoProtocol::blockInbound(bool block) {
@@ -235,4 +308,5 @@ void DuktoProtocol::blockInbound(bool block) {
     if (mMessenger != nullptr) {
         mMessenger->blockInbound(block);
     }
+    mLanShareProtocol->blockInbound(block);
 }

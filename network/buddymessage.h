@@ -37,7 +37,7 @@ public:
     };
 
     BuddyMessage(MSG_TYPE type, quint16 port, const QString &signature) : type(type), port(port), signature(signature) {}
-    BuddyMessage(const BuddyMessage &another) : type(another.type), port(another.type), signature(another.signature) {}
+    BuddyMessage(const BuddyMessage &another) : type(another.type), port(another.port), signature(another.signature) {}
 
     inline bool isValid() const { return type != MSG_INVALID; }
     inline MSG_TYPE getType() const { return type; }
