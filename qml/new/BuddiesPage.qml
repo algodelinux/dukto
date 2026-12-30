@@ -54,6 +54,7 @@ Item {
              id: contactDelegate
              BuddyListElement {
                  buddyIp: ip
+                 buddyProtocol: protocol
                  buddyAvatar: avatar
                  buddyGeneric: generic
                  buddyUsername: username

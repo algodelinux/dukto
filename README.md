@@ -7,6 +7,12 @@ Now it supports Windows, Linux, MacOS and Android.
 ## Warning
 Dukto transfers files and text without encryption and is only designed for use in trusted network environments.
 
+### LAN Share interoperability
+
+Dukto can discover [algodelinux/LAN-Share](https://github.com/algodelinux/LAN-Share) peers and exchange files and folders with them. Keep the LAN Share default ports and allow UDP port `56780` and TCP port `17116` through the firewall. LAN Share does not advertise a custom transfer port, so interoperability requires these default ports.
+
+Text messages and Dukto avatars are only available between Dukto peers. LAN Share transfers are also unencrypted and must only be used on trusted networks.
+
 ### Prebuilt Packages
 
 #### Windows

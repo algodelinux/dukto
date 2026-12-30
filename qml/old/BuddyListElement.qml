@@ -24,6 +24,7 @@ Flipable {
    height: buddyIp == "" ? 94 : 64
 
    property string buddyIp
+   property int buddyProtocol: 0
    property alias buddyGeneric: buddyGenericImage.source
    property alias buddyAvatar: buddyAvatarImage.source
    property alias buddyOsLogo: buddyOsLogoImage.source
@@ -38,7 +39,7 @@ Flipable {
        cursorShape: (buddyIp !== "-" && containsMouse) ? Qt.PointingHandCursor : Qt.ArrowCursor
        onClicked: {
            if (buddyIp !== "") {
-               guiBehind.showSendPage(buddyIp)
+               guiBehind.showSendPage(buddyIp, buddyProtocol)
            } else {
                guiBehind.showProfilePage()
            }

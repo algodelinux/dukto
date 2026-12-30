@@ -205,6 +205,7 @@ public:
     Q_INVOKABLE void openFile(const QString &path);
     Q_INVOKABLE void changeDestinationFolder();
     Q_INVOKABLE void showSendPage(const QString &ip);
+    Q_INVOKABLE void showSendPage(const QString &ip, int protocol);
     Q_INVOKABLE void sendSomeFiles();
     Q_INVOKABLE void sendFolder();
     Q_INVOKABLE void sendClipboardText();

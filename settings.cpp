@@ -22,6 +22,7 @@
 #include <QSettings>
 #include <QDir>
 #include <QDate>
+#include <QUuid>
 #include "theme.h"
 
 
@@ -127,6 +128,17 @@ void Settings::saveBuddyName(const QString &name)
     // Save the new name
     mSettings.setValue("BuddyName", name);
     mSettings.sync();
+}
+
+QString Settings::lanShareDeviceId()
+{
+    QString id = mSettings.value("LanShareDeviceId").toString();
+    if (id.isEmpty()) {
+        id = QUuid::createUuid().toString();
+        mSettings.setValue("LanShareDeviceId", id);
+        mSettings.sync();
+    }
+    return id;
 }
 
 bool Settings::notificationEnabled() {

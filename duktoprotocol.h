@@ -33,6 +33,7 @@
 class Messenger;
 class Receiver;
 class Sender;
+class LanShareProtocol;
 
 class DuktoProtocol : public QObject
 {
@@ -45,9 +46,12 @@ public:
     bool setupTcpServer(quint16 port, QString &error);
     void closeServers();
     void greeting();
-    void sendFile(const QString &ipDest, quint16 port, const QStringList &files);
-    void sendText(const QString &ipDest, quint16 port, const QString &text);
-    void sendScreen(const QString &ipDest, quint16 port, const QString &path);
+    void sendFile(const QString &ipDest, quint16 port, const QStringList &files,
+                  Peer::Protocol protocol = Peer::Dukto);
+    void sendText(const QString &ipDest, quint16 port, const QString &text,
+                  Peer::Protocol protocol = Peer::Dukto);
+    void sendScreen(const QString &ipDest, quint16 port, const QString &path,
+                    Peer::Protocol protocol = Peer::Dukto);
     void abortCurrentTransfer();
     void updateBuddy();
     void setDestDir(const QString &dir);
@@ -77,6 +81,7 @@ private:
     Messenger *mMessenger = nullptr;
     Receiver *mReceiver = nullptr;
     Sender *mSender = nullptr;
+    LanShareProtocol *mLanShareProtocol = nullptr;
     QTcpServer *mTcpServer = nullptr;           // Socket TCP attesa dati
     quint16 mLocalTcpPort;
 

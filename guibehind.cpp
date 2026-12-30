@@ -183,17 +183,19 @@ void GuiBehind::peerListRemoved(const Peer &peer) {
     // Check if currently is shown the "send" page for that buddy
     if (((overlayState() == "send")
          || ((overlayState() == "showtext") && textSnippetSending()))
-            && (mDestBuddy->ip() == peer.address.toString()))
+            && (mDestBuddy->ip() == peer.address.toString())
+            && (mDestBuddy->protocol() == static_cast<int>(peer.protocol)))
         emit hideAllOverlays();
 
     // Check if currently is shown the "transfer complete" message box
     // for the removed user as destination
     if ((overlayState() == "message") && (messagePageBackState() == "send")
-            && (mDestBuddy->ip() == peer.address.toString()))
+            && (mDestBuddy->ip() == peer.address.toString())
+            && (mDestBuddy->protocol() == static_cast<int>(peer.protocol)))
         setMessagePageBackState("");
 
     // Remove from the list
-    mBuddiesList.removeBuddy(peer.address.toString());
+    mBuddiesList.removeBuddy(peer);
 }
 
 void GuiBehind::showRandomBack()
@@ -347,8 +349,13 @@ void GuiBehind::refreshIpList()
 
 void GuiBehind::showSendPage(const QString &ip)
 {
+    showSendPage(ip, -1);
+}
+
+void GuiBehind::showSendPage(const QString &ip, int protocol)
+{
     // Check for a buddy with the provided IP address
-    QStandardItem *buddy = mBuddiesList.buddyByIp(ip);
+    QStandardItem *buddy = mBuddiesList.buddyByIp(ip, protocol);
     if (buddy == nullptr) return;
 
     // Update exposed data for the selected user
@@ -495,7 +502,8 @@ void GuiBehind::sendScreenStage2() {
                 if (!prepareStartTransfer(&ip, &port)) return;
 
                 // Start screen transfer
-                mDuktoProtocol.sendScreen(ip, port, mScreenTempPath);
+                mDuktoProtocol.sendScreen(ip, port, mScreenTempPath,
+                                          static_cast<Peer::Protocol>(mDestBuddy->protocol()));
                 return;
             } else {
                 tempFile.remove();
@@ -518,7 +526,7 @@ void GuiBehind::startTransfer(const QStringList &files)
     if (!prepareStartTransfer(&ip, &port)) return;
 
     // Start files transfer
-    mDuktoProtocol.sendFile(ip, port, files);
+    mDuktoProtocol.sendFile(ip, port, files, static_cast<Peer::Protocol>(mDestBuddy->protocol()));
 }
 
 void GuiBehind::startTransfer(const QString &text)
@@ -529,7 +537,7 @@ void GuiBehind::startTransfer(const QString &text)
     if (!prepareStartTransfer(&ip, &port)) return;
 
     // Start files transfer
-    mDuktoProtocol.sendText(ip, port, text);
+    mDuktoProtocol.sendText(ip, port, text, static_cast<Peer::Protocol>(mDestBuddy->protocol()));
 }
 
 bool GuiBehind::prepareStartTransfer(QString *ip, quint16 *port)
@@ -557,8 +565,17 @@ bool GuiBehind::prepareStartTransfer(QString *ip, quint16 *port)
             }
 
             // Get IP (or hostname) and port
+            bool ok = false;
+            const uint portNumber = match.captured(2).toUInt(&ok);
+            if (!ok || portNumber == 0 || portNumber > 65535) {
+                setMessagePageTitle("Send");
+                setMessagePageText("Hey, take a look at your destination, it appears to be malformed!");
+                setMessagePageBackState("send");
+                emit gotoMessagePage();
+                return false;
+            }
             *ip = match.captured(1);
-            *port = match.captured(2).toInt();
+            *port = static_cast<quint16>(portNumber);
         }
         else {
 

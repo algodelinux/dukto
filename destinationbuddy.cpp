@@ -31,6 +31,7 @@ void DestinationBuddy::fillFromItem(QStandardItem *item)
 {
     mIp = item->data(BuddyListItemModel::Ip).toString();
     mPort = item->data(BuddyListItemModel::Port).toInt();
+    mProtocol = item->data(BuddyListItemModel::Protocol).toInt();
     mUsername = item->data(BuddyListItemModel::Username).toString();
     mSystem = item->data(BuddyListItemModel::System).toString();
     mPlatform = item->data(BuddyListItemModel::Platform).toString();
@@ -40,6 +41,7 @@ void DestinationBuddy::fillFromItem(QStandardItem *item)
     mShowBack = item->data(BuddyListItemModel::ShowBack).toString();
     emit ipChanged();
     emit portChanged();
+    emit protocolChanged();
     emit usernameChanged();
     emit systemChanged();
     emit platformChanged();

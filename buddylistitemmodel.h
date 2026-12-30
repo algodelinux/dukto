@@ -21,7 +21,8 @@
 
 #include <QStandardItemModel>
 
-class Peer;
+#include "peer.h"
+
 class QUrl;
 
 class BuddyListItemModel : public QStandardItemModel
@@ -30,15 +31,17 @@ public:
     BuddyListItemModel();
     void addMeElement();
     void addIpElement();
-    void addBuddy(const QString &ip, quint16 port, const QString &username, const QString &system, const QString &platform, const QUrl &avatarPath);
+    void addBuddy(const QString &ip, quint16 port, const QString &username, const QString &system,
+                  const QString &platform, const QUrl &avatarPath, Peer::Protocol protocol = Peer::Dukto);
     void addBuddy(const Peer &peer);
     void removeBuddy(const QString &ip);
+    void removeBuddy(const Peer &peer);
     void clearBuddies();
     void showSingleBack(int idx);
     void updateMeElement();
     QString getMeGenericAvatar();
     QString buddyNameByIp(const QString &ip);
-    QStandardItem* buddyByIp(const QString &ip);
+    QStandardItem* buddyByIp(const QString &ip, int protocol = -1);
     QString fistBuddyIp();
 
     enum BuddyRoles {
@@ -50,10 +53,13 @@ public:
         GenericAvatar,
         Avatar,
         OsLogo,
-        ShowBack
+        ShowBack,
+        Protocol
     };
 
 private:
+    static QString itemKey(const QString &ip, Peer::Protocol protocol);
+
     QHash<QString, QStandardItem*> mItemsMap;
     QStandardItem* mMeItem = nullptr;
 };

@@ -37,6 +37,7 @@ BuddyListItemModel::BuddyListItemModel() :
     roleNames[Avatar] = "avatar";
     roleNames[OsLogo] = "oslogo";
     roleNames[ShowBack] = "showback";
+    roleNames[Protocol] = "protocol";
 
     setItemRoleNames(roleNames);
 }
@@ -61,20 +62,28 @@ void BuddyListItemModel::addIpElement()
              QUrl(""));
 }
 
-void BuddyListItemModel::addBuddy(const QString &ip, quint16 port, const QString &username, const QString &system, const QString &platform, const QUrl &avatarPath)
+QString BuddyListItemModel::itemKey(const QString &ip, Peer::Protocol protocol)
+{
+    return QString::number(static_cast<int>(protocol)) + QChar(':') + ip;
+}
+
+void BuddyListItemModel::addBuddy(const QString &ip, quint16 port, const QString &username, const QString &system,
+                                  const QString &platform, const QUrl &avatarPath, Peer::Protocol protocol)
 {
     QStandardItem* it = nullptr;
     bool add = true;
+    const QString key = itemKey(ip, protocol);
 
     // Check if the same IP is alreay in the buddy list
-    if (mItemsMap.contains(ip)) {
-        it = mItemsMap[ip];
+    if (mItemsMap.contains(key)) {
+        it = mItemsMap[key];
         add = false;
     }
     else
         it = new QStandardItem();
     it->setData(ip, BuddyListItemModel::Ip);
     it->setData(port, BuddyListItemModel::Port);
+    it->setData(static_cast<int>(protocol), BuddyListItemModel::Protocol);
     if (add) {
         it->setData(false, BuddyListItemModel::ShowBack);
     }
@@ -100,7 +109,7 @@ void BuddyListItemModel::addBuddy(const QString &ip, quint16 port, const QString
     // Update logo
     if (platform_lower == "windows")
         it->setData("WindowsLogo.png", BuddyListItemModel::OsLogo);
-    else if (platform_lower == "macintosh")
+    else if (platform_lower == "macintosh" || platform_lower == "mac osx")
         it->setData("AppleLogo.png", BuddyListItemModel::OsLogo);
     else if (platform_lower == "linux")
         it->setData("LinuxLogo.png", BuddyListItemModel::OsLogo);
@@ -121,7 +130,7 @@ void BuddyListItemModel::addBuddy(const QString &ip, quint16 port, const QString
     if (add) {
         appendRow(it);
         if (!ip.isEmpty())
-            mItemsMap.insert(ip, it);
+            mItemsMap.insert(key, it);
         else
             mMeItem = it;
     }
@@ -136,38 +145,54 @@ void BuddyListItemModel::addBuddy(const Peer &peer)
     QString username = match.captured(1);
     QString system = match.captured(2);
     QString platform = match.captured(3);
-    QUrl avatarPath = QUrl("http://" + peer.address.toString() + ":" + QString::number(peer.port + 1) + "/dukto/avatar");
-    avatarPath.setQuery(QString::number(seq++));
+    QUrl avatarPath;
+    if (peer.protocol == Peer::Dukto) {
+        avatarPath = QUrl("http://" + peer.address.toString() + ":" + QString::number(peer.port + 1) + "/dukto/avatar");
+        avatarPath.setQuery(QString::number(seq++));
+    }
 
     addBuddy(peer.address.toString(),
              peer.port,
              username,
              system,
              platform,
-             avatarPath);
+             avatarPath,
+             peer.protocol);
 }
 
 void BuddyListItemModel::removeBuddy(const QString &ip)
 {
-    // Check for element
-    if (!mItemsMap.contains(ip)) return;
+    QMutableHashIterator<QString, QStandardItem*> iterator(mItemsMap);
+    while (iterator.hasNext()) {
+        iterator.next();
+        QStandardItem *item = iterator.value();
+        if (item->data(BuddyListItemModel::Ip).toString() == ip) {
+            iterator.remove();
+            removeRow(indexFromItem(item).row());
+        }
+    }
+}
 
-    // Get element
-    QStandardItem* it = mItemsMap[ip];
-
-    // Remove element
-    mItemsMap.remove(ip);
-    this->removeRow(this->indexFromItem(it).row());
+void BuddyListItemModel::removeBuddy(const Peer &peer)
+{
+    const QString key = itemKey(peer.address.toString(), peer.protocol);
+    if (!mItemsMap.contains(key)) {
+        return;
+    }
+    QStandardItem *item = mItemsMap.take(key);
+    removeRow(indexFromItem(item).row());
 }
 
 void BuddyListItemModel::clearBuddies() {
     // Keep first two rows: Me and Ip
-    removeRows(2, rowCount() - 2);
+    if (rowCount() > 2) {
+        removeRows(2, rowCount() - 2);
+    }
 
     QMutableHashIterator<QString, QStandardItem*> iter(mItemsMap);
     while (iter.hasNext()) {
         iter.next();
-        if (iter.key() != "IP") {
+        if (iter.key() != itemKey(QStringLiteral("IP"), Peer::Dukto)) {
             iter.remove();
         }
     }
@@ -182,14 +207,22 @@ void BuddyListItemModel::showSingleBack(int idx)
 
 QString BuddyListItemModel::buddyNameByIp(const QString &ip)
 {
-    if (!mItemsMap.contains(ip)) return "";
-    return mItemsMap.value(ip)->data(BuddyListItemModel::Username).toString();
+    QStandardItem *item = buddyByIp(ip);
+    return item == nullptr ? QString() : item->data(BuddyListItemModel::Username).toString();
 }
 
-QStandardItem* BuddyListItemModel::buddyByIp(const QString &ip)
+QStandardItem* BuddyListItemModel::buddyByIp(const QString &ip, int protocol)
 {
-    if (!mItemsMap.contains(ip)) return nullptr;
-    return mItemsMap.value(ip);
+    if (protocol >= 0) {
+        const QString key = itemKey(ip, static_cast<Peer::Protocol>(protocol));
+        return mItemsMap.value(key, nullptr);
+    }
+    for (QStandardItem *item : mItemsMap) {
+        if (item->data(BuddyListItemModel::Ip).toString() == ip) {
+            return item;
+        }
+    }
+    return nullptr;
 }
 
 QString BuddyListItemModel::fistBuddyIp()
