@@ -80,10 +80,12 @@ jobs:
           where Qt6Core.dll
           where Qt6Network.dll
           where Qt6Test.dll
-          build\tests\Release\dukto_network_tests.exe -v2
+          build\tests\Release\dukto_network_tests.exe -v2 -o network-results.txt,txt
           echo NETWORK_EXIT=%ERRORLEVEL%
-          build\tests\Release\dukto_lanshare_tests.exe -v2
+          type network-results.txt
+          build\tests\Release\dukto_lanshare_tests.exe -v2 -o lanshare-results.txt,txt
           echo LANSHARE_EXIT=%ERRORLEVEL%
+          type lanshare-results.txt
       - name: Run tests
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure
