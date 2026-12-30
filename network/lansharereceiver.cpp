@@ -18,11 +18,17 @@ namespace {
 
 bool isWithinDirectory(const QString &directory, const QString &path)
 {
-    const QString cleanDirectory = QDir::cleanPath(directory);
-    const QString cleanPath = QDir::cleanPath(path);
-    const QString prefix = cleanDirectory.endsWith(QDir::separator())
-            ? cleanDirectory : cleanDirectory + QDir::separator();
-    return cleanPath == cleanDirectory || cleanPath.startsWith(prefix);
+    const QString cleanDirectory = QDir::fromNativeSeparators(QDir::cleanPath(directory));
+    const QString cleanPath = QDir::fromNativeSeparators(QDir::cleanPath(path));
+    const QString prefix = cleanDirectory.endsWith(QChar('/'))
+            ? cleanDirectory : cleanDirectory + QChar('/');
+#ifdef Q_OS_WIN
+    const Qt::CaseSensitivity caseSensitivity = Qt::CaseInsensitive;
+#else
+    const Qt::CaseSensitivity caseSensitivity = Qt::CaseSensitive;
+#endif
+    return cleanPath.compare(cleanDirectory, caseSensitivity) == 0
+            || cleanPath.startsWith(prefix, caseSensitivity);
 }
 
 bool hasSafePathComponents(const QString &rootPath, const QString &relativePath)

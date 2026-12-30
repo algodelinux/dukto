@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -132,7 +133,7 @@ void NetworkTest::fileDataSkipsDirectorySymlinks()
     file.write("data");
     file.close();
     const QString linkPath = temp.filePath(QStringLiteral("loop"));
-    if (!QFile::link(temp.path(), linkPath)) {
+    if (!QFile::link(temp.path(), linkPath) || !QFileInfo(linkPath).isSymLink()) {
         QSKIP("Symbolic links are not available");
     }
 
