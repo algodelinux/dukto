@@ -76,7 +76,11 @@ jobs:
         run: cmake --build build --config Debug --parallel 2
       - name: Run tests
         shell: bash
-        run: ctest --test-dir build -C Debug --verbose
+        run: |
+          ctest --test-dir build -C Debug --output-on-failure || {
+            cat build/Testing/Temporary/LastTest.log
+            exit 1
+          }
 
   macos:
     name: macos-qt6
