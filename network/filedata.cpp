@@ -185,6 +185,9 @@ bool FileData::processDir(const QString &relPath, const QJniObject &fullUri, QLi
 
 bool FileData::processDir(const QString &relPath, const QString &fullPath, QList<FileData> &list, qint64 &totalSize, QString &error) {
     QFileInfo info(fullPath);
+    if (info.isSymLink()) {
+        return true;
+    }
     if (info.isReadable() == false) {
         error = QStringLiteral("Can not read %1").arg(fullPath);
         return false;
